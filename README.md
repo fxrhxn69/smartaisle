@@ -7,7 +7,8 @@ A white-label AI shopping assistant platform for modern-trade retailers. It has 
 | 0: Architecture, schema, API list, AI tool definitions | done: [docs/phase-0-design.md](docs/phase-0-design.md) |
 | 1: Backend foundation (tenancy, OTP auth, roles, catalogue, inventory, seed, tests) | done |
 | 2: AI assistant (hybrid search, follow-ups, quantities, substitutes, tool loop, safety guards, 30-case eval set) | done |
-| 3–7 | pending |
+| 3: Shopper app (Flutter: OTP login, consents, assistant chat, browse, list, checkout, orders, substitutions, reorder, profile, bn/en) + commerce API | done |
+| 4–7 | pending |
 
 ## Run it
 
@@ -56,12 +57,32 @@ curl -N -X POST localhost:8000/v1/assistant/sessions/<session>/messages -H "Auth
 # Answer a follow-up by sending another message; accept with POST .../proposal/accept
 ```
 
+### Shopper app (Flutter, `apps/shopper`)
+Needs Flutter stable (3.50+). One build per retailer: the slug and API URL are compile-time settings.
+```bash
+cd apps/shopper
+flutter pub get
+flutter run -d chrome --web-port 5300   --dart-define=API_URL=http://localhost:8000 --dart-define=RETAILER_SLUG=demo-mart
+# Android emulator: --dart-define=API_URL=http://10.0.2.2:8000
+```
+`scripts/dev_server.py` already allows the `http://localhost:5300` origin. With Docker, add it to `SA_CORS_ORIGINS`. Log in with any `01XXXXXXXXX` number and use the OTP printed in the server console. Branding (name, colour) comes from `GET /v1/tenant`.
+
+### Try checkout (API)
+```bash
+curl -X POST localhost:8000/v1/lists/active/items -H "Authorization: Bearer <t>" -H "X-Device-Id: <d>"      -H "Content-Type: application/json" -d '{"branch_id":"<branch>","product_id":"<product>","quantity":2}'
+curl "localhost:8000/v1/fulfilment/slots?branch_id=<branch>&kind=pickup" -H "Authorization: Bearer <t>" -H "X-Device-Id: <d>"
+curl -X POST localhost:8000/v1/orders -H "Authorization: Bearer <t>" -H "X-Device-Id: <d>" -H "Idempotency-Key: $(uuidgen | tr -d -)"      -H "Content-Type: application/json"      -d '{"list_id":"<list>","fulfilment":"pickup","slot_id":"<slot>","payment_method":"pay_at_counter","sub_policy":"ask_me"}'
+```
+
 ## Test
 ```bash
 cd backend
-pytest -o addopts="" -q          # 103 tests; uses SA_TEST_ADMIN_DSN if set, otherwise embedded Postgres
+pytest -o addopts="" -q          # 118 tests; uses SA_TEST_ADMIN_DSN if set, otherwise embedded Postgres
 ruff check app seed tests eval scripts && mypy app seed eval
 pip-audit --skip-editable
+```
+```bash
+cd apps/shopper && flutter analyze && flutter test   # 14 tests: SSE parser, models, chat state, routing, widgets
 ```
 The tests never call the real model: they use a scripted fake LLM, plus a mocked HTTP transport for the Anthropic adapter.
 
@@ -88,18 +109,25 @@ python -m eval.run --local --yes --case E05 --effort low
 backend/
   app/core/        config, crypto (AES-GCM + HMAC), db (tenant transactions), security (JWT/argon2/TOTP),
                    rate limiting, errors, PII-scrubbing logs, FastAPI deps (auth, RBAC, tenant DB)
-  app/ports/       SmsProvider, PosAdapter interfaces
-  app/adapters/    console SMS (dev), mock CSV POS
-  app/modules/     auth, me (consent/export/delete), catalogue, inventory, admin, households, lists, assistant
+  app/ports/       SmsProvider, PosAdapter, PaymentGateway interfaces
+  app/adapters/    console SMS (dev), mock CSV POS, offline payments (COD / pay at counter)
+  app/modules/     auth, me (consent/export/delete), catalogue, inventory, admin, households, lists, assistant,
+                   tenant (public white-label config), orders (slots, checkout, cancel, substitutions, reorder)
   app/ai/          engine (tool loop), llm (Anthropic adapter), tools/ (definitions.json, schemas, executor),
                    search (hybrid), substitutes, quantity, embeddings, guards (price check), sanitize, prompts
   app/db/migrate.py  SQL migration runner
-  migrations/      0001_init.sql (full schema + RLS), 0002_preauth_functions.sql, 0003_assistant.sql
+  migrations/      0001_init.sql (full schema + RLS), 0002_preauth_functions.sql, 0003_assistant.sql,
+                   0004_shopper_commerce.sql
   eval/            30-case assistant evaluation set, graders, runner
   seed/            catalogue definition + deterministic seeder
   scripts/dev_server.py
   tests/           unit, tenancy, auth, catalogue/safety, inventory/admin, privacy/seed,
-                   ai unit, ai search/safety, assistant end-to-end, anthropic adapter, eval set
+                   ai unit, ai search/safety, assistant end-to-end, anthropic adapter, eval set, shopper commerce
+apps/shopper/      Flutter shopper app (Android + web)
+  lib/src/api/     HTTP client (refresh rotation, device binding), SSE parser, secure token store
+  lib/src/state/   Riverpod providers (session, tenant, branch, active list, orders), assistant chat controller
+  lib/src/screens/ login/consent/branch, home tabs, assistant, browse, list, checkout, orders, profile
+  test/            SSE, models, chat state, routing, widget tests
 docs/              design docs
 infra/Caddyfile    TLS reverse proxy
 ```

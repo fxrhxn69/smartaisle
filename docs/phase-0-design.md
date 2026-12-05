@@ -307,6 +307,15 @@ Queries whose words are not in the catalogue are handled by the multilingual emb
 - **Staff assist.** `POST /v1/admin/assistant/sessions` lets staff enter allergens and diet as hard filters. Staff can never open shoppers' own app sessions.
 - **Embeddings.** The default is a deterministic hashing embedder (CI, zero setup). Set `SA_EMBEDDING_PROVIDER=fastembed` for real multilingual vectors and re-embed with `python -m app.ai.embeddings --full`.
 
+### 5.6 Phase 3 as built (shopper app and commerce)
+- **Shopper's own choice vs AI suggestion.** The AI never suggests an allergen. When a shopper adds an allergen product from Browse, the add is allowed but returns `allergen_warning`, the list shows the warning, and an `list.allergen_override` audit row is written (allergen codes only). Age-restricted items are a hard 403 until staff verify age.
+- **Lists.** Every edit takes `expected_version`, and a stale version returns 409 `version_conflict` (family sharing). Lists are shared with the owner's household: editors can write, viewers can only read, and anyone else gets 404.
+- **Checkout.** `Idempotency-Key` is claimed first (`INSERT ... ON CONFLICT DO NOTHING`), so concurrent duplicates return the same order. Prices are snapshotted from the live catalogue. Stock is reserved with a conditional update (`on_hand - reserved >= qty`, also a DB CHECK), and a short item rolls back the whole transaction: no order, no reservation, no slot booking. `subtotal` already includes offers, `discount_total` is informational savings, and `total = subtotal + delivery_fee`. Delivery addresses are AES-GCM encrypted (`order.address`) and shown only to the shopper, never to the staff queue.
+- **Slots.** Pickup and delivery windows (10–20h Asia/Dhaka, 2 hours each, 4 days ahead) are created lazily and idempotently on a unique `(retailer, branch, kind, starts_at)` index. Bookings must start at least 1 hour ahead. In-store shopping uses the list's aisle mode, not an order.
+- **Substitutions.** Staff propose a product, which is checked against the shopper's household safety profile (allergens, diet, age) and the `sub_policy`. The proposal releases the original reservation and reserves the replacement. The shopper approves or rejects it. An unanswered proposal expires after 30 minutes and counts as rejected (checked lazily on read). Totals are recomputed from line status.
+- **Payments.** `PaymentGateway` port with an offline adapter (cash on delivery, pay at counter). No card data is ever handled; online gateways would return only a hosted-checkout reference.
+- **App.** Flutter 3.50 (`material_ui`), Riverpod 3 and go_router. The access token lives in memory only; the refresh token and device id are in secure storage, with single-flight refresh on 401. Assistant turns stream over SSE (incremental parser). Strings are in English and Bangla, and branding comes from `GET /v1/tenant`.
+
 ---
 
 ## 6. Assumptions (change any of these now if wrong)

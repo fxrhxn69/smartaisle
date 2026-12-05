@@ -27,6 +27,9 @@ from app.modules.households.router import router as households_router
 from app.modules.inventory.router import router as inventory_router
 from app.modules.lists.router import router as lists_router
 from app.modules.me.router import router as me_router
+from app.modules.orders.router import admin_router as admin_orders_router
+from app.modules.orders.router import router as orders_router
+from app.modules.tenant.router import router as tenant_router
 
 
 async def build_services(settings: Settings, redis: Redis | None = None) -> Services:
@@ -112,6 +115,6 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
         return {"status": "ready"}
 
     for r in (auth_router, me_router, catalogue_router, inventory_router, admin_router, households_router,
-              lists_router, assistant_router):
+              lists_router, assistant_router, tenant_router, orders_router, admin_orders_router):
         app.include_router(r)
     return app

@@ -34,6 +34,7 @@ _BASE = """
 SELECT p.id, p.name_en, p.name_bn, p.unit_size, p.unit::text AS unit, p.category_id,
        c.path AS category_path, c.name_en AS category_name, c.department, b.name AS brand,
        b.tier::text AS brand_tier, p.diet_tags, p.use_cases, p.nutrition, p.embedding_model,
+       p.allergens, p.may_contain, p.min_age,
        pr.list_price, (i.qty_on_hand - i.qty_reserved) AS available, i.low_stock_at, i.aisle, i.shelf,
        i.next_restock_at, ex.near_expiry_on, promo.offer_price,
        coalesce(promo.is_sponsored, false) AS is_promoted, coalesce(ov.weight, 1.0)::float8 AS override_weight

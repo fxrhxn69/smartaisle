@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hmac
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from uuid import UUID
 
 import asyncpg
@@ -22,6 +22,7 @@ from app.core.db import anon_tx, tenant_tx
 from app.core.errors import AppError, forbidden, unauthorized
 from app.core.ratelimit import RateLimiter
 from app.core.security import Principal, StaffRole, decode_access_token
+from app.ports.payments import PaymentGateway
 from app.ports.pos import PosAdapter
 from app.ports.sms import SmsProvider
 
@@ -38,6 +39,13 @@ class Services:
     pos: PosAdapter
     embedder: EmbeddingProvider
     llm: LlmClient | None = None  # None when no AI provider is configured
+    payments: PaymentGateway = field(default_factory=lambda: _offline_payments())
+
+
+def _offline_payments() -> PaymentGateway:
+    from app.adapters.payments_offline import OfflinePayments
+
+    return OfflinePayments()
 
 
 @dataclass(frozen=True)

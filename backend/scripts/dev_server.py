@@ -72,7 +72,7 @@ def main() -> None:
     s = dev_secrets()
     settings = Settings(env="dev", database_url=app_dsn, jwt_secret=s["jwt_secret"],
                         hmac_pepper=s["hmac_pepper"], field_keys=s["field_keys"],
-                        cors_origins=["http://localhost:5173"])
+                        cors_origins=["http://localhost:5173", "http://localhost:5300"])
 
     async def serve() -> None:
         services = await build_services(settings, redis=fakeredis.FakeAsyncRedis())
