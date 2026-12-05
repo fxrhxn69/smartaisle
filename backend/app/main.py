@@ -10,6 +10,8 @@ from redis.asyncio import Redis
 
 from app.adapters.pos_mock_csv import MockCsvPosAdapter
 from app.adapters.sms_console import ConsoleSms
+from app.ai.embeddings import get_embedder
+from app.ai.llm import AnthropicLlm, LlmClient
 from app.core.config import Settings, get_settings
 from app.core.crypto import FieldCipher, Hasher
 from app.core.db import create_pool
@@ -18,9 +20,12 @@ from app.core.errors import install_error_handlers
 from app.core.logging import configure_logging
 from app.core.ratelimit import RateLimiter
 from app.modules.admin.router import router as admin_router
+from app.modules.assistant.router import router as assistant_router
 from app.modules.auth.router import router as auth_router
 from app.modules.catalogue.router import router as catalogue_router
+from app.modules.households.router import router as households_router
 from app.modules.inventory.router import router as inventory_router
+from app.modules.lists.router import router as lists_router
 from app.modules.me.router import router as me_router
 
 
@@ -36,7 +41,15 @@ async def build_services(settings: Settings, redis: Redis | None = None) -> Serv
         limiter=RateLimiter(r),
         sms=ConsoleSms(),
         pos=MockCsvPosAdapter(),
+        embedder=get_embedder(settings.embedding_provider, settings.embedding_model_name),
+        llm=_build_llm(settings),
     )
+
+
+def _build_llm(settings: Settings) -> LlmClient | None:
+    if settings.ai_provider == "anthropic" and settings.env != "test":
+        return AnthropicLlm(settings)
+    return None
 
 
 def create_app(settings: Settings | None = None, services: Services | None = None) -> FastAPI:
@@ -98,6 +111,7 @@ def create_app(settings: Settings | None = None, services: Services | None = Non
         await svc.redis.ping()
         return {"status": "ready"}
 
-    for r in (auth_router, me_router, catalogue_router, inventory_router, admin_router):
+    for r in (auth_router, me_router, catalogue_router, inventory_router, admin_router, households_router,
+              lists_router, assistant_router):
         app.include_router(r)
     return app

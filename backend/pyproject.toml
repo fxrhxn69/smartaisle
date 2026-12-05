@@ -14,6 +14,7 @@ dependencies = [
   "cryptography>=43",
   "redis>=5.0",
   "phonenumbers>=8.13",
+  "anthropic>=2.17",
 ]
 
 [project.optional-dependencies]
@@ -26,6 +27,9 @@ dev = [
   "mypy>=1.11",
   "pip-audit>=2.7",
 ]
+ai-local = [
+  "fastembed>=0.4",    # optional real multilingual embeddings (SA_EMBEDDING_PROVIDER=fastembed)
+]
 localdb = [
   "pgserver>=0.1.4",   # embedded Postgres for running tests / dev server without Docker
 ]
@@ -35,7 +39,11 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
-include = ["app*", "seed*"]
+include = ["app*", "seed*", "eval*"]
+
+[tool.setuptools.package-data]
+"app.ai.tools" = ["*.json"]
+"eval" = ["*.jsonl"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -50,7 +58,8 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
-ignore = ["S101", "B008", "E501"]   # asserts; FastAPI Depends() defaults; line length owned by formatter
+# asserts; FastAPI Depends() defaults; line length owned by formatter; Bangla characters are intentional
+ignore = ["S101", "B008", "E501", "RUF001"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S105", "S106", "S311"]
@@ -61,4 +70,4 @@ python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 ignore_missing_imports = true
-exclude = ["tests/", ".venv/"]
+exclude = ["tests/", ".venv/", "eval/results/"]

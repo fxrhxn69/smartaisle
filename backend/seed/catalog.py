@@ -324,3 +324,14 @@ ITEMS: list[dict[str, Any]] = [
     it("pet/food", "Dry Dog Food (Chicken)", "কুকুরের খাবার", "kg", [1, 3], 480, "pet", uses=["dog food", "pet"],
        shelf=365),
 ]
+
+# Default per-person daily consumption by category: (unit, per_adult_day, per_child_day).
+# Used by the assistant's estimate_quantity tool; retailers can tune these per market.
+CONSUMPTION_RATES: dict[str, tuple[str, float, float]] = {
+    "grocery/rice": ("g", 350, 200), "grocery/lentils": ("g", 40, 25), "grocery/oil": ("ml", 35, 20),
+    "grocery/flour": ("g", 60, 30), "grocery/sugar-salt": ("g", 35, 20), "grocery/spices": ("g", 5, 2),
+    "grocery/dairy": ("ml", 150, 300), "grocery/snacks": ("g", 25, 35), "grocery/breakfast": ("g", 40, 40),
+    "fresh/vegetables": ("g", 200, 120), "fresh/fruit": ("g", 150, 150), "fresh/fish-meat": ("g", 120, 70),
+    "household/laundry": ("g", 20, 15), "personal_care/oral": ("g", 1.5, 1), "personal_care/bath": ("g", 4, 3),
+    "baby/diapering": ("pcs", 0, 6), "baby/feeding": ("g", 0, 60),
+}

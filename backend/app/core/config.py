@@ -51,6 +51,21 @@ class Settings(BaseSettings):
     cors_origins: list[str] = Field(default_factory=list)
     max_csv_import_bytes: int = 5 * 1024 * 1024
 
+    # AI assistant. The Anthropic key comes from SA_ANTHROPIC_API_KEY, or the SDK's own
+    # ANTHROPIC_API_KEY / `ant auth login` profile when unset.
+    ai_provider: Literal["anthropic", "none"] = "anthropic"
+    anthropic_api_key: SecretStr | None = None
+    ai_model: str = "claude-opus-5-5"
+    ai_effort: Literal["low", "medium", "high"] = "medium"
+    ai_max_tokens: int = 16000          # thinking counts toward this, so leave headroom
+    ai_max_iterations: int = 8          # model calls per shopper message
+    ai_request_timeout_s: float = 90.0
+    ai_refusal_fallbacks: bool = True   # server-side fallback model on a safety-classifier decline
+    ai_messages_per_hour: int = 30      # per shopper / staff user
+    ai_turns_per_session: int = 25
+    embedding_provider: Literal["hashing", "fastembed"] = "hashing"
+    embedding_model_name: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+
     @field_validator("jwt_secret", "hmac_pepper")
     @classmethod
     def _min_secret_len(cls, v: SecretStr) -> SecretStr:

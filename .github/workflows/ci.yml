@@ -33,9 +33,9 @@ jobs:
           cache-dependency-path: backend/pyproject.toml
       - run: pip install -e ".[dev]"
       - name: Lint
-        run: ruff check app seed tests
+        run: ruff check app seed tests eval scripts
       - name: Type check
-        run: mypy app seed
+        run: mypy app seed eval
       - name: Tests
         run: pytest -o addopts="" -q
       - name: Dependency vulnerability scan

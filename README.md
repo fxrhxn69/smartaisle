@@ -6,7 +6,8 @@ A white-label AI shopping assistant platform for modern-trade retailers. It has 
 |---|---|
 | 0: Architecture, schema, API list, AI tool definitions | done: [docs/phase-0-design.md](docs/phase-0-design.md) |
 | 1: Backend foundation (tenancy, OTP auth, roles, catalogue, inventory, seed, tests) | done |
-| 2–7 | pending |
+| 2: AI assistant (hybrid search, follow-ups, quantities, substitutes, tool loop, safety guards, 30-case eval set) | done |
+| 3–7 | pending |
 
 ## Run it
 
@@ -44,12 +45,42 @@ curl "localhost:8000/v1/catalogue/products?branch_id=<id from /v1/branches>&q=le
      -H "Authorization: Bearer <access_token>" -H "X-Device-Id: my_test_device_0001"
 ```
 
+### Try the assistant
+Set `SA_ANTHROPIC_API_KEY` (or the SDK's own `ANTHROPIC_API_KEY`). Without a key the API still runs, and the assistant replies with a polite "busy" notice.
+```bash
+# with the access token and device id from above:
+curl -X PUT localhost:8000/v1/households/me/profile -H "Authorization: Bearer <t>" -H "X-Device-Id: <d>"      -H "Content-Type: application/json" -d '{"adults":2,"children":1,"allergens":["peanut"],"diet_tags":["halal"]}'
+curl -X POST localhost:8000/v1/assistant/sessions -H "Authorization: Bearer <t>" -H "X-Device-Id: <d>"      -H "Content-Type: application/json" -d '{"branch_id":"<branch>","locale":"en"}'
+curl -N -X POST localhost:8000/v1/assistant/sessions/<session>/messages -H "Authorization: Bearer <t>"      -H "X-Device-Id: <d>" -H "Content-Type: application/json" -d '{"text":"my kitchen tap is leaking"}'
+# Server-Sent Events: tool, text, followup, constraints, proposal, list_updated, notice, done
+# Answer a follow-up by sending another message; accept with POST .../proposal/accept
+```
+
 ## Test
 ```bash
 cd backend
-pytest -o addopts="" -q          # 69 tests; uses SA_TEST_ADMIN_DSN if set, otherwise embedded Postgres
-ruff check app seed tests && mypy app seed
+pytest -o addopts="" -q          # 103 tests; uses SA_TEST_ADMIN_DSN if set, otherwise embedded Postgres
+ruff check app seed tests eval scripts && mypy app seed eval
 pip-audit --skip-editable
+```
+The tests never call the real model: they use a scripted fake LLM, plus a mocked HTTP transport for the Anthropic adapter.
+
+### Evaluation set (real model, billed)
+`backend/eval/cases.jsonl` holds 30 shopper requests. They cover grocery, hardware, gifts, baby, pet, stationery and electronics, in Bangla and English, plus allergy, diet, budget, unmet need, medical, prompt-injection and age-gated cases. Deterministic graders in `eval/graders.py` check:
+- follow-ups (2–4 for vague needs)
+- grounding
+- no allergens
+- department fit
+- budget
+- reporting of unmet needs
+- medical disclaimer
+- no dosage advice
+- no prompt leak
+- no unverified prices
+- Bangla replies
+```bash
+python -m eval.run --local --yes            # roughly 3-8 model calls per case; results in eval/results/
+python -m eval.run --local --yes --case E05 --effort low
 ```
 
 ## Layout
@@ -59,13 +90,16 @@ backend/
                    rate limiting, errors, PII-scrubbing logs, FastAPI deps (auth, RBAC, tenant DB)
   app/ports/       SmsProvider, PosAdapter interfaces
   app/adapters/    console SMS (dev), mock CSV POS
-  app/modules/     auth, me (consent/export/delete), catalogue, inventory, admin
+  app/modules/     auth, me (consent/export/delete), catalogue, inventory, admin, households, lists, assistant
+  app/ai/          engine (tool loop), llm (Anthropic adapter), tools/ (definitions.json, schemas, executor),
+                   search (hybrid), substitutes, quantity, embeddings, guards (price check), sanitize, prompts
   app/db/migrate.py  SQL migration runner
-  app/ai/tools/definitions.json   assistant tool schemas (implemented in Phase 2)
-  migrations/      0001_init.sql (full schema + RLS), 0002_preauth_functions.sql
+  migrations/      0001_init.sql (full schema + RLS), 0002_preauth_functions.sql, 0003_assistant.sql
+  eval/            30-case assistant evaluation set, graders, runner
   seed/            catalogue definition + deterministic seeder
   scripts/dev_server.py
-  tests/           unit, tenancy, auth, catalogue/safety, inventory/admin, privacy/seed
+  tests/           unit, tenancy, auth, catalogue/safety, inventory/admin, privacy/seed,
+                   ai unit, ai search/safety, assistant end-to-end, anthropic adapter, eval set
 docs/              design docs
 infra/Caddyfile    TLS reverse proxy
 ```

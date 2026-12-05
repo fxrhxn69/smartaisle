@@ -14,6 +14,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from redis.asyncio import Redis
 
 from app.adapters.sms_console import ConsoleSms
+from app.ai.embeddings import EmbeddingProvider
+from app.ai.llm import LlmClient
 from app.core.config import Settings
 from app.core.crypto import FieldCipher, Hasher
 from app.core.db import anon_tx, tenant_tx
@@ -34,6 +36,8 @@ class Services:
     limiter: RateLimiter
     sms: SmsProvider | ConsoleSms
     pos: PosAdapter
+    embedder: EmbeddingProvider
+    llm: LlmClient | None = None  # None when no AI provider is configured
 
 
 @dataclass(frozen=True)

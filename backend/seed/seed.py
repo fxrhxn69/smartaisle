@@ -21,12 +21,14 @@ from typing import Any
 
 import asyncpg
 
+from app.ai.embeddings import EmbeddingProvider, embed_products, get_embedder
 from app.core.db import _init_connection
 from app.core.security import hash_password
 from seed.catalog import (
     ALLERGENS,
     BRANDS,
     CATEGORIES,
+    CONSUMPTION_RATES,
     DEPARTMENTS,
     ITEMS,
     PRIVATE_LABEL_GROUPS,
@@ -235,6 +237,21 @@ async def seed_retailer(conn: asyncpg.Connection, spec: RetailerSpec, staff_pass
     return {"id": str(rid), "products": len(products), "branches": len(branch_ids), "departments": depts}
 
 
+async def seed_ai_defaults(conn: asyncpg.Connection, rid: uuid.UUID, embedder: EmbeddingProvider) -> int:
+    """Idempotent: default consumption rates + embeddings for products missing one (also run for
+    retailers seeded before Phase 2)."""
+    async with conn.transaction():
+        await conn.execute("SELECT set_config('app.retailer_id', $1, true)", str(rid))
+        cats = {r["path"]: r["id"] for r in await conn.fetch(
+            "SELECT path, id FROM categories WHERE retailer_id = $1", rid)}
+        await conn.executemany(
+            """INSERT INTO consumption_rates (retailer_id, category_id, unit, per_adult_day, per_child_day, notes)
+               VALUES ($1, $2, $3, $4, $5, 'seed default') ON CONFLICT (retailer_id, category_id) DO NOTHING""",
+            [(rid, cats[path], unit, a, c) for path, (unit, a, c) in CONSUMPTION_RATES.items() if path in cats],
+        )
+        return await embed_products(conn, rid, embedder)
+
+
 async def seed(dsn: str, staff_password: str | None = None) -> SeedSummary:
     if os.environ.get("SA_ENV") == "prod":
         raise SystemExit("refusing to seed demo data in prod")
@@ -242,6 +259,8 @@ async def seed(dsn: str, staff_password: str | None = None) -> SeedSummary:
     conn = await asyncpg.connect(dsn)
     await _init_connection(conn)
     summary = SeedSummary()
+    embedder = get_embedder(os.environ.get("SA_EMBEDDING_PROVIDER", "hashing"),
+                            os.environ.get("SA_EMBEDDING_MODEL_NAME", ""))
     try:
         await conn.executemany(
             "INSERT INTO allergens (code, name_en, name_bn) VALUES ($1, $2, $3) ON CONFLICT (code) DO NOTHING",
@@ -251,8 +270,10 @@ async def seed(dsn: str, staff_password: str | None = None) -> SeedSummary:
             exists = await conn.fetchval("SELECT id FROM resolve_retailer($1)", spec.slug)
             if exists:
                 summary.retailers[spec.slug] = {"id": str(exists), "skipped": True}
-                continue
-            summary.retailers[spec.slug] = await seed_retailer(conn, spec, pw)
+            else:
+                summary.retailers[spec.slug] = await seed_retailer(conn, spec, pw)
+            rid = uuid.UUID(summary.retailers[spec.slug]["id"])
+            summary.retailers[spec.slug]["embedded"] = await seed_ai_defaults(conn, rid, embedder)
     finally:
         await conn.close()
     return summary

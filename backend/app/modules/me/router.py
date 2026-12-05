@@ -204,6 +204,12 @@ async def data_export(
         "orders": await rows(
             """SELECT id, order_no, status::text, total, created_at FROM orders
                WHERE retailer_id = $1 AND shopper_id = $2 ORDER BY created_at"""),
+        "assistant_sessions": await rows(
+            """SELECT s.id, s.channel::text, s.locale, s.created_at, s.requirement,
+                      coalesce((SELECT json_agg(m.content ORDER BY m.id) FROM ai_messages m
+                                WHERE m.retailer_id = s.retailer_id AND m.session_id = s.id AND m.role = 'event'),
+                               '[]') AS conversation
+               FROM ai_sessions s WHERE s.retailer_id = $1 AND s.shopper_id = $2 ORDER BY s.created_at"""),
     }
     await audit_principal(conn, p, "privacy.export", entity_type="shopper", entity_id=sid)
     return export
@@ -230,6 +236,20 @@ async def delete_me(
         rid, sid,
     )
     await conn.execute("DELETE FROM household_members WHERE retailer_id = $1 AND shopper_id = $2", rid, sid)
+    # Assistant: transcripts are erased; the PII-redacted tool-call audit stays, unlinked from the person.
+    await conn.execute(
+        """DELETE FROM ai_messages m USING ai_sessions s
+           WHERE m.retailer_id = $1 AND s.retailer_id = $1 AND m.session_id = s.id AND s.shopper_id = $2""",
+        rid, sid,
+    )
+    await conn.execute(
+        """UPDATE ai_sessions SET shopper_id = NULL, household_id = NULL, pending_enc = NULL, constraints = '{}',
+                                  requirement = NULL, last_proposal = NULL, status = 'abandoned'
+           WHERE retailer_id = $1 AND shopper_id = $2""",
+        rid, sid,
+    )
+    await conn.execute("UPDATE recommendation_events SET shopper_id = NULL WHERE retailer_id = $1 AND shopper_id = $2",
+                       rid, sid)
     await revoke_all_for_subject(conn, rid, sid)
     await conn.execute(
         "INSERT INTO data_subject_requests (retailer_id, shopper_id, type, status, completed_at) "

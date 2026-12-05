@@ -297,6 +297,16 @@ None of these 8 touch the DB directly. All go through service-layer executors th
 
 Queries whose words are not in the catalogue are handled by the multilingual embedding plus product `use_cases` tags from enrichment.
 
+### 5.5 Phase 2 as built (changes from the plan above)
+- **9 tools, not 8.** `set_session_constraints` was added. When a shopper mentions an allergy or diet in chat ("my son is allergic to peanuts"), the model records it and every later tool result is filtered for it. Constraints can only add restrictions, never remove profile allergens.
+- **Price guard redacts instead of regenerating.** Any currency amount in the model's text that no tool returned (and the shopper did not state) is replaced with "[price shown in your list]" and a `price_redacted` notice is emitted. There is no extra model call, and the eval set counts these as failures.
+- **Name match instead of trigram.** The 0.15 weight goes to an escaped `ILIKE` name match, because `pg_trgm` is optional. Margin is **not** a ranking factor: offers apply only above the campaign's margin floor, and boosts (near-expiry, overstock, offer, soft diet) apply only to items within 60% of the best relevance.
+- **Diet scope.** Hard diet tags (halal, vegetarian, vegan, gluten-free) filter human food only (grocery, fresh, baby/feeding). Diapers are not "halal". Diabetic-friendly and low-sugar are soft ranking preferences.
+- **Streaming granularity.** SSE events are emitted per step (`tool`, `text`, `followup`, `constraints`, `proposal`, `list_updated`, `notice`, `done`). Model calls themselves are not token-streamed yet. Follow-up answers are sent as plain `{text}`.
+- **Transcripts.** The exact transcript (needed to replay thinking blocks unchanged) is AES-GCM encrypted in `ai_messages.content_enc`, and `content` keeps a PII-redacted copy without thinking. Account deletion erases transcripts and unlinks sessions, while the redacted tool-call audit stays.
+- **Staff assist.** `POST /v1/admin/assistant/sessions` lets staff enter allergens and diet as hard filters. Staff can never open shoppers' own app sessions.
+- **Embeddings.** The default is a deterministic hashing embedder (CI, zero setup). Set `SA_EMBEDDING_PROVIDER=fastembed` for real multilingual vectors and re-embed with `python -m app.ai.embeddings --full`.
+
 ---
 
 ## 6. Assumptions (change any of these now if wrong)

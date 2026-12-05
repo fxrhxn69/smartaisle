@@ -59,6 +59,21 @@
       }
     },
     {
+      "name": "set_session_constraints",
+      "description": "Record an allergy, diet or ingredient the shopper mentions in this conversation that is not already in the household profile (e.g. 'my son is allergic to peanuts', 'we are vegetarian', 'no MSG'). Call this BEFORE searching so every later tool result is filtered for it. Constraints only ever ADD restrictions for this session; they never remove profile allergens. Use empty arrays for fields that do not apply.",
+      "strict": true,
+      "input_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "allergens": { "type": "array", "items": { "type": "string", "enum": ["peanut", "tree_nut", "milk", "egg", "gluten", "soy", "fish", "shellfish", "sesame", "mustard"] } },
+          "diet_tags": { "type": "array", "items": { "type": "string", "enum": ["vegetarian", "vegan", "halal", "gluten_free", "diabetic_friendly", "low_sugar"] } },
+          "avoid_terms": { "type": "array", "items": { "type": "string" }, "description": "0-10 short ingredient words to exclude, e.g. 'msg'." }
+        },
+        "required": ["allergens", "diet_tags", "avoid_terms"]
+      }
+    },
+    {
       "name": "estimate_quantity",
       "description": "Deterministically estimate how much of each item a household needs for a number of days, using default per-person consumption rates refined by this household's purchase history, minus confirmed pantry stock. Use this instead of guessing quantities. Returns quantity, unit, pack-count suggestion and the basis of the estimate.",
       "strict": true,
