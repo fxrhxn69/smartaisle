@@ -102,8 +102,8 @@ async def main_async(args: argparse.Namespace) -> int:
         import pgserver
 
         dev_server.LOCAL.mkdir(exist_ok=True)
-        srv = pgserver.get_server(  # type: ignore[attr-defined]
-            dev_server.LOCAL / "pg", cleanup_mode="stop")
+        get_server = getattr(pgserver, "get_server")  # noqa: B009 - optional dep; typed differently per env
+        srv = get_server(dev_server.LOCAL / "pg", cleanup_mode="stop")
         dsn = await dev_server.prepare(srv.get_uri())
         s = dev_server.dev_secrets()
         settings = Settings(env="dev", database_url=dsn, jwt_secret=s["jwt_secret"], hmac_pepper=s["hmac_pepper"],
