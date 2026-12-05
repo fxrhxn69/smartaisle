@@ -1,0 +1,64 @@
+[project]
+name = "smartaisle-backend"
+version = "0.1.0"
+description = "SmartAisle API: multi-tenant AI shopping platform backend"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "asyncpg>=0.30",
+  "pydantic>=2.8",
+  "pydantic-settings>=2.4",
+  "pyjwt>=2.9",
+  "argon2-cffi>=23.1",
+  "cryptography>=43",
+  "redis>=5.0",
+  "phonenumbers>=8.13",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8",
+  "pytest-asyncio>=0.24",
+  "httpx>=0.27",
+  "fakeredis>=2.24",
+  "ruff>=0.6",
+  "mypy>=1.11",
+  "pip-audit>=2.7",
+]
+localdb = [
+  "pgserver>=0.1.4",   # embedded Postgres for running tests / dev server without Docker
+]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*", "seed*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "RUF"]
+ignore = ["S101", "B008", "E501"]   # asserts; FastAPI Depends() defaults; line length owned by formatter
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S311"]
+"seed/**" = ["S311", "RUF005"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+ignore_missing_imports = true
+exclude = ["tests/", ".venv/"]

@@ -1,0 +1,65 @@
+# Local stack: docker compose up --build   ->  https://localhost (Caddy, local CA)
+# Copy .env.example to .env and fill in secrets first.
+name: smartaisle
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: smartaisle
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d smartaisle"]
+      interval: 3s
+      retries: 20
+    # Not published to the host. Uncomment for local psql access:
+    # ports: ["127.0.0.1:5432:5432"]
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      retries: 20
+
+  migrate:
+    build: ./backend
+    command: ["sh", "-c", "python -m app.db.migrate && if [ \"$SA_SEED_DEMO\" = \"1\" ]; then python -m seed.seed; fi"]
+    environment:
+      SA_MIGRATE_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/smartaisle
+      SA_APP_DB_USER: sa_app
+      SA_APP_DB_PASSWORD: ${SA_APP_DB_PASSWORD:?set in .env}
+      SA_SEED_DEMO: ${SA_SEED_DEMO:-1}
+      SA_SEED_STAFF_PASSWORD: ${SA_SEED_STAFF_PASSWORD:-}
+      SA_ENV: ${SA_ENV:-dev}
+    depends_on:
+      db: {condition: service_healthy}
+
+  api:
+    build: ./backend
+    environment:
+      SA_ENV: ${SA_ENV:-dev}
+      SA_DATABASE_URL: postgresql://sa_app:${SA_APP_DB_PASSWORD}@db:5432/smartaisle
+      SA_REDIS_URL: redis://redis:6379/0
+      SA_JWT_SECRET: ${SA_JWT_SECRET:?set in .env}
+      SA_HMAC_PEPPER: ${SA_HMAC_PEPPER:?set in .env}
+      SA_FIELD_KEYS: ${SA_FIELD_KEYS:?set in .env}
+      SA_CORS_ORIGINS: ${SA_CORS_ORIGINS:-[]}
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+
+  proxy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  caddydata:

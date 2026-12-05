@@ -1,0 +1,12 @@
+# TLS termination. `localhost` uses Caddy's local CA; set a real domain in production for ACME certs.
+localhost {
+	encode gzip
+	request_body {
+		max_size 6MB
+	}
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		-Server
+	}
+	reverse_proxy api:8000
+}
